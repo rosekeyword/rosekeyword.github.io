@@ -23,6 +23,13 @@ h1{font:700 clamp(28px,4.4vw,46px)/1.1 "Noto Serif KR",serif;margin:18px 0 10px;
 button,input,select{font:inherit;font-size:16px;color:inherit}
 .cats button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:22px;cursor:pointer}
 .cats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.views{display:inline-flex;border:1px solid var(--ink);border-radius:8px;overflow:hidden;margin:2px 0 6px}
+.views button{min-height:44px;padding:0 18px;border:0;background:var(--bg);cursor:pointer;font-weight:700}
+.views button+button{border-left:1px solid var(--ink)}
+.views button[aria-pressed=true]{background:var(--red);color:#fff}
+.views .cnt{font-weight:500;font-size:14px;margin-left:6px;opacity:.85}
+.up{color:var(--red);font-weight:700}.dn{color:var(--slate)}.tag{display:inline-block;font-size:12px;font-weight:500;padding:0 7px;border-radius:9px;border:1px solid var(--red);color:var(--red);margin-left:6px;white-space:nowrap}
+#rtbl th:nth-child(2),#rtbl td:nth-child(2){text-align:left}
 #refresh{min-height:44px;padding:0 18px;border:0;border-radius:6px;background:var(--red);color:#fff;font-weight:700;cursor:pointer;margin-left:auto}
 #refresh:disabled{opacity:.6;cursor:wait}
 button:focus-visible,input:focus-visible,select:focus-visible,th:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
@@ -77,12 +84,42 @@ footer p{margin:4px 0;max-width:80ch}
     <div class="cats" id="cats" role="group" aria-label="카테고리"></div>
     <button id="refresh" type="button">최신 데이터 불러오기</button>
   </div>
+  <div class="views" id="views" role="group" aria-label="보기">
+    <button type="button" data-v="all" aria-pressed="true">전체 키워드</button>
+    <button type="button" data-v="rise" aria-pressed="false">급상승<span class="cnt" id="rcnt"></span></button>
+  </div>
   <div class="meta" id="meta"></div>
   <div id="msg" role="status"></div>
   <div class="figs" id="figs"></div>
 </div></header>
 
 <main class="wrap">
+ <div id="v-rise" hidden>
+  <section>
+    <h2>지금 치고 올라오는 키워드</h2>
+    <p class="sub" id="rsub">최근 7일 순위를 그 앞 7일과, 어제 순위를 그저께와 비교했습니다. 크게 오른 순서이며, 제목 칸을 누르면 정렬됩니다.</p>
+    <div class="tools">
+      <input type="search" id="rq" placeholder="키워드 검색" aria-label="급상승 키워드 검색">
+      <label><input type="checkbox" id="rnew">신규만</label>
+      <label><input type="checkbox" id="rtoday">오늘 급등만</label>
+    </div>
+    <div class="scroll">
+      <table id="rtbl">
+        <thead><tr>
+          <th data-k="score" tabindex="0">상승</th>
+          <th data-k="kw" tabindex="0">키워드</th>
+          <th data-k="r7" tabindex="0">최근 7일 순위</th>
+          <th data-k="r1" tabindex="0">어제 순위</th>
+          <th data-k="total" tabindex="0">월 검색량</th>
+          <th data-k="products" tabindex="0">상품 수</th>
+          <th data-k="ratio" tabindex="0">경쟁률</th>
+        </tr></thead>
+        <tbody id="rtb"></tbody>
+      </table>
+    </div>
+  </section>
+ </div>
+ <div id="v-all">
   <section>
     <h2 id="gold-h">검색은 많은데 상품은 적은 키워드</h2>
     <p class="sub">월 검색량 1,000 이상이면서 경쟁률(상품 수 ÷ 월 검색량)이 '좋음' 이상인 키워드, 검색량 순입니다.</p>
@@ -114,10 +151,12 @@ footer p{margin:4px 0;max-width:80ch}
     </div>
     <button id="more" type="button" hidden>더 보기</button>
   </section>
+ </div>
 </main>
 
 <footer><div class="wrap">
   <p>키워드 목록: 네이버 데이터랩 쇼핑인사이트 카테고리 인기검색어(최근 30일, 상위 500개).</p>
+  <p>급상승: 데이터랩 순위로 최근 7일과 그 앞 7일(앞 7일 500위 밖이던 키워드는 '신규'), 어제와 그저께(100위 안에서 크게 오른 것만 '오늘 급등')를 비교합니다. 급상승 키워드는 상품 수를 먼저, 3일마다 다시 읽습니다.</p>
   <p>월 검색량: 네이버 검색광고 키워드도구(최근 30일, PC·모바일). '&lt; 10'은 10 미만입니다.</p>
   <p>상품 수: 네이버쇼핑 가격비교 검색 결과의 '전체' 상품 수. 경쟁률 = 상품 수 ÷ 월 검색량 (최적 0.3 미만 · 좋음 1 미만 · 보통 5 미만 · 나쁨 20 미만 · 최악).</p>
 </div></footer>
@@ -129,15 +168,15 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => n == null ? "" : Number(n).toLocaleString("ko-KR");
 const GR = ["최적","좋음","보통","나쁨","최악"];
 const gi = r => r == null ? -1 : r < 0.3 ? 0 : r < 1 ? 1 : r < 5 ? 2 : r < 20 ? 3 : 4;
-const st = {data:null, cat:0, sort:"rank", dir:1, q:"", only:false, goldonly:false, shown:100};
-try { const s = JSON.parse(localStorage.getItem("rose-kw") || "{}"); Object.assign(st, {cat:s.cat|0, sort:s.sort||"rank", dir:s.dir||1}); } catch {}
-const save = () => { try { localStorage.setItem("rose-kw", JSON.stringify({cat:st.cat, sort:st.sort, dir:st.dir})); } catch {} };
+const st = {data:null, cat:0, view:"all", sort:"rank", dir:1, q:"", only:false, goldonly:false, shown:100, rsort:"score", rdir:-1, rq:"", rnew:false, rtoday:false};
+try { const s = JSON.parse(localStorage.getItem("rose-kw") || "{}"); Object.assign(st, {cat:s.cat|0, view:s.view === "rise" ? "rise" : "all", sort:s.sort||"rank", dir:s.dir||1}); } catch {}
+const save = () => { try { localStorage.setItem("rose-kw", JSON.stringify({cat:st.cat, view:st.view, sort:st.sort, dir:st.dir})); } catch {} };
+const mark = r => { r.ratio = r.products && r.total ? r.products / r.total : null; r.g = gi(r.ratio); r.gold = r.g >= 0 && r.g <= 1 && (r.total||0) >= 1000; };
 
 function prep(d){
-  for (const c of d.cats) for (const r of c.rows){
-    r.ratio = r.products && r.total ? r.products / r.total : null;
-    r.g = gi(r.ratio);
-    r.gold = r.g >= 0 && r.g <= 1 && (r.total||0) >= 1000;
+  for (const c of d.cats){
+    c.rows.forEach(mark);
+    for (const r of c.rising?.rows || []){ mark(r); r.today = (r.why || "").includes("오늘"); }
   }
   return d;
 }
@@ -163,6 +202,11 @@ const short = p => p.split(">").pop().trim();
 function render(){
   const d = st.data, c = cur(), rows = c.rows;
   $("cats").innerHTML = d.cats.map((x,i) => `<button type="button" data-i="${i}" aria-pressed="${i===st.cat}">${esc(short(x.path))}</button>`).join("");
+  const rr = c.rising?.rows || [];
+  $("rcnt").textContent = c.rising ? rr.length : "";
+  document.querySelectorAll("#views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.view));
+  $("v-all").hidden = st.view !== "all"; $("v-rise").hidden = st.view !== "rise";
+  if (st.view === "rise") return renderRise(c, rr);
   const withP = rows.filter(r => r.products), gold = rows.filter(r => r.gold).sort((a,b) => b.total - a.total);
   $("title").textContent = `${short(c.path)} 키워드 ${rows.length}개 중 황금키워드 ${gold.length}개`;
   $("dek").textContent = `${c.path} · 검색 기간 ${c.start} ~ ${c.end}. 검색량이 많고 상품이 적을수록 들어가기 쉬운 키워드입니다.`;
@@ -186,6 +230,35 @@ function drawGold(g){
     <span class="k">${esc(r.kw)}</span>
     <span class="track"><span class="v" style="width:${(r.total/max*100).toFixed(1)}%"></span><span class="p" style="width:${Math.max(r.products/max*100,.4).toFixed(1)}%"></span></span>
     <span class="n">${fmt(r.total)} / ${fmt(r.products)}</span></div>`).join("");
+}
+
+const arrow = (c, n) => n ? '<span class="up">신규</span>' : c == null ? "" : c > 0 ? `<span class="up">▲${fmt(c)}</span>` : c < 0 ? `<span class="dn">▼${fmt(-c)}</span>` : "–";
+function renderRise(c, rr){
+  const R = c.rising;
+  $("title").textContent = R ? `${short(c.path)} 급상승 키워드 ${rr.length}개` : `${short(c.path)} 급상승 키워드`;
+  $("dek").textContent = R ? `${c.path} · 최근 7일 ${R.week[0]} ~ ${R.week[1]} (앞 7일 ${R.prev_week[0]} ~ ${R.prev_week[1]}) · 어제 ${R.day} vs 그저께 ${R.prev_day}` : c.path;
+  $("meta").textContent = `이 카테고리 수집 ${c.generated_at} · 급상승 상품 수는 ${rr.length}개 중 ${rr.filter(r => r.products).length}개 읽음`;
+  const nw = rr.filter(r => r.n7).length, td = rr.filter(r => r.today).length, gd = rr.filter(r => r.gold).length;
+  $("figs").innerHTML = [[fmt(rr.length), "급상승 키워드"], [fmt(nw), "7일 새로 진입"], [fmt(td), "오늘 급등"], [fmt(gd), "급상승 중 황금키워드"]]
+    .map(([b,s]) => `<div><b>${b}</b><span>${s}</span></div>`).join("");
+  if (!R){ $("rtb").innerHTML = `<tr><td colspan="7" style="text-align:center" class="na">급상승은 다음 매일 갱신(04:00)부터 보입니다</td></tr>`; return; }
+  drawRise();
+}
+function drawRise(){
+  const q = st.rq.trim().toLowerCase(), k = st.rsort, dir = st.rdir;
+  const rows = (cur().rising?.rows || []).filter(r => (!q || r.kw.toLowerCase().includes(q)) && (!st.rnew || r.n7 || r.n1) && (!st.rtoday || r.today))
+    .slice().sort((a,b) => { const x = a[k], y = b[k]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+      return (typeof x === "string" ? x.localeCompare(y, "ko") : x - y) * dir; });
+  document.querySelectorAll("#rtbl th").forEach(th => { if (th.dataset.k === st.rsort) th.setAttribute("aria-sort", st.rdir > 0 ? "ascending" : "descending"); else th.removeAttribute("aria-sort"); });
+  $("rtb").innerHTML = rows.map((r,i) => `<tr>
+    <td>${i + 1}</td>
+    <td class="kw">${esc(r.kw)}${(r.why || "").split(" · ").filter(Boolean).map(w => `<span class="tag">${esc(w)}</span>`).join("")}</td>
+    <td>${r.r7 ? fmt(r.r7) + "위 " + arrow(r.c7, r.n7) : '<span class="na">–</span>'}</td>
+    <td>${r.r1 ? fmt(r.r1) + "위 " + arrow(r.c1, r.n1) : '<span class="na">–</span>'}</td>
+    <td><b>${fmt(r.total)}</b></td>
+    <td>${r.products ? fmt(r.products) : '<span class="na">읽는 중</span>'}</td>
+    <td>${r.ratio == null ? '<span class="na">–</span>' : `${r.ratio < 10 ? r.ratio.toFixed(2) : fmt(Math.round(r.ratio))} <span class="gr g${r.g}">${GR[r.g]}</span>`}</td></tr>`).join("")
+    || `<tr><td colspan="7" style="text-align:center" class="na">조건에 맞는 키워드가 없습니다</td></tr>`;
 }
 
 function filtered(){
@@ -216,13 +289,21 @@ function drawTable(){
 
 $("cats").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.cat = +b.dataset.i; st.shown = 100; save(); render(); });
 $("refresh").addEventListener("click", () => load(true));
+$("views").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.view = b.dataset.v; save(); render(); });
+$("rq").addEventListener("input", e => { st.rq = e.target.value; drawRise(); });
+$("rnew").addEventListener("change", e => { st.rnew = e.target.checked; drawRise(); });
+$("rtoday").addEventListener("change", e => { st.rtoday = e.target.checked; drawRise(); });
+const rsortBy = th => { const k = th.dataset.k; if (st.rsort === k) st.rdir = -st.rdir; else { st.rsort = k; st.rdir = (k === "kw" || k === "r7" || k === "r1" || k === "ratio") ? 1 : -1; } drawRise(); };
+document.querySelectorAll("#rtbl th").forEach(th => { th.addEventListener("click", () => rsortBy(th)); th.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rsortBy(th); } }); });
 $("q").addEventListener("input", e => { st.q = e.target.value; st.shown = 100; drawTable(); });
 $("only").addEventListener("change", e => { st.only = e.target.checked; drawTable(); });
 $("goldonly").addEventListener("change", e => { st.goldonly = e.target.checked; drawTable(); });
 $("more").addEventListener("click", () => { st.shown += 200; drawTable(); });
 const sortBy = th => { const k = th.dataset.k; if (st.sort === k) st.dir = -st.dir; else { st.sort = k; st.dir = (k === "rank" || k === "kw" || k === "ratio") ? 1 : -1; } save(); drawTable(); };
 document.querySelectorAll("#tbl th").forEach(th => { th.addEventListener("click", () => sortBy(th)); th.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(th); } }); });
-addEventListener("claude:export", e => { if (!st.data) return; e.detail.setRows("#tbl", filtered().map(r => ({"순위":r.rank,"키워드":r.kw,"PC 검색":r.pc,"모바일 검색":r.mo,"월 검색량":r.total,"상품 수":r.products ?? "","경쟁률":r.ratio == null ? "" : r.ratio.toFixed(2) + " " + GR[r.g]}))); });
+addEventListener("claude:export", e => { if (!st.data) return;
+  e.detail.setRows("#rtbl", (cur().rising?.rows || []).map(r => ({"키워드":r.kw,"이유":r.why,"최근 7일 순위":r.r7 ?? "","7일 변동":r.n7 ? "신규" : (r.c7 ?? ""),"어제 순위":r.r1 ?? "","하루 변동":r.n1 ? "신규" : (r.c1 ?? ""),"월 검색량":r.total,"상품 수":r.products ?? "","경쟁률":r.ratio == null ? "" : r.ratio.toFixed(2) + " " + GR[r.g]})));
+  e.detail.setRows("#tbl", filtered().map(r => ({"순위":r.rank,"키워드":r.kw,"PC 검색":r.pc,"모바일 검색":r.mo,"월 검색량":r.total,"상품 수":r.products ?? "","경쟁률":r.ratio == null ? "" : r.ratio.toFixed(2) + " " + GR[r.g]}))); });
 load(false);
 }
 </script>
